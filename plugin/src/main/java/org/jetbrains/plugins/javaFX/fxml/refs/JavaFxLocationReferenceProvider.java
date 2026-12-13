@@ -20,18 +20,18 @@ import consulo.language.psi.*;
 import consulo.language.psi.path.FileReferenceSet;
 import consulo.language.util.ProcessingContext;
 import consulo.util.collection.ArrayUtil;
-import consulo.util.lang.function.Condition;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.fileType.FileType;
-
 import consulo.xml.language.psi.XmlAttributeValue;
 import jakarta.annotation.Nonnull;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * User: anna
+ * @author anna
  */
 class JavaFxLocationReferenceProvider extends PsiReferenceProvider {
   private boolean mySupportCommaInValue = false;
@@ -44,7 +44,7 @@ class JavaFxLocationReferenceProvider extends PsiReferenceProvider {
   JavaFxLocationReferenceProvider(boolean supportCommaInValue, String... acceptedFileTypes) {
     mySupportCommaInValue = supportCommaInValue;
     myAcceptedFileTypes = new FileType[acceptedFileTypes.length];
-    final FileTypeManager fileTypeManager = FileTypeManager.getInstance();
+    FileTypeManager fileTypeManager = FileTypeManager.getInstance();
     for (int i = 0; i < acceptedFileTypes.length; i++) {
       myAcceptedFileTypes[i] = fileTypeManager.getFileTypeByExtension(acceptedFileTypes[i]);
     }
@@ -52,30 +52,32 @@ class JavaFxLocationReferenceProvider extends PsiReferenceProvider {
 
   @Nonnull
   @Override
-  public PsiReference[] getReferencesByElement(@Nonnull final PsiElement element,
-                                               @Nonnull ProcessingContext context) {
-    final String value = ((XmlAttributeValue)element).getValue();
+  public PsiReference[] getReferencesByElement(@Nonnull PsiElement element, @Nonnull ProcessingContext context) {
+    String value = ((XmlAttributeValue)element).getValue();
     if (value.startsWith("@")) {
       return new FileReferenceSet(value.substring(1), element, 2, null, true).getAllReferences();
     }
     else {
       if (mySupportCommaInValue && value.contains(",")) {
         int startIdx = 0;
-        int endIdx = 0;
-        List<PsiReference> refs = new ArrayList<PsiReference>();
+        List<PsiReference> refs = new ArrayList<>();
         while (true) {
-          endIdx = value.indexOf(",", startIdx);
-          Collections.addAll(refs,
-                             collectRefs(element,
-                                         endIdx >= 0 ? value.substring(startIdx, endIdx) : value.substring(startIdx),
-                                         startIdx + 1,
-                                         myAcceptedFileTypes));
+          int endIdx = value.indexOf(",", startIdx);
+          Collections.addAll(
+            refs,
+            collectRefs(
+              element,
+              endIdx >= 0 ? value.substring(startIdx, endIdx) : value.substring(startIdx),
+              startIdx + 1,
+              myAcceptedFileTypes
+            )
+          );
           startIdx = endIdx + 1;
           if (endIdx < 0) {
             break;
           }
         }
-        return refs.toArray(new PsiReference[refs.size()]);
+        return refs.toArray(PsiReference[]::new);
       }
       else {
         return collectRefs(element, value, 1, myAcceptedFileTypes);
@@ -87,18 +89,15 @@ class JavaFxLocationReferenceProvider extends PsiReferenceProvider {
                                             String value,
                                             final int startInElement,
                                             final FileType... acceptedFileTypes) {
-    final FileReferenceSet set = new FileReferenceSet(value, element, startInElement, null, true) {
+    FileReferenceSet set = new FileReferenceSet(value, element, startInElement, null, true) {
       @Override
-      public consulo.util.lang.function.Condition<PsiFileSystemItem> getReferenceCompletionFilter() {
-        return new Condition<PsiFileSystemItem>() {
-          @Override
-          public boolean value(PsiFileSystemItem item) {
-            if (item instanceof PsiDirectory) return true;
-            final VirtualFile virtualFile = item.getVirtualFile();
-            if (virtualFile == null) return false;
-            final FileType fileType = virtualFile.getFileType();
-            return ArrayUtil.find(acceptedFileTypes, fileType) >= 0;
-          }
+      public Predicate<PsiFileSystemItem> getReferenceCompletionFilter() {
+        return item -> {
+          if (item instanceof PsiDirectory) return true;
+          VirtualFile virtualFile = item.getVirtualFile();
+          if (virtualFile == null) return false;
+          FileType fileType = virtualFile.getFileType();
+          return ArrayUtil.find(acceptedFileTypes, fileType) >= 0;
         };
       }
     };

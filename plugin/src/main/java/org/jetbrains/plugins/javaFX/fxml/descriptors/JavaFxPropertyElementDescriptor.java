@@ -9,7 +9,7 @@ import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.InheritanceUtil;
 import com.intellij.java.language.psi.util.PsiUtil;
 import com.intellij.xml.impl.schema.AnyXmlAttributeDescriptor;
-import consulo.application.util.function.Processor;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.scope.GlobalSearchScope;
 import consulo.project.Project;
@@ -21,18 +21,17 @@ import consulo.xml.descriptor.XmlElementsGroup;
 import consulo.xml.descriptor.XmlNSDescriptor;
 import consulo.xml.language.psi.XmlAttribute;
 import consulo.xml.language.psi.XmlTag;
-import org.jetbrains.annotations.NonNls;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
 import org.jetbrains.plugins.javaFX.fxml.JavaFxCommonClassNames;
 import org.jetbrains.plugins.javaFX.fxml.JavaFxPsiUtil;
 
-import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * User: anna
- * Date: 1/10/13
+ * @author anna
+ * @since 2013-01-10
  */
 public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
   private final PsiClass myPsiClass;
@@ -60,12 +59,12 @@ public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
   }
 
   @Override
+  @RequiredReadAction
   public XmlElementDescriptor[] getElementsDescriptors(XmlTag context) {
-    final PsiElement declaration = getDeclaration();
-    if (declaration instanceof PsiField) {
-      final PsiType psiType = ((PsiField)declaration).getType();
-      final ArrayList<XmlElementDescriptor> descriptors = new ArrayList<XmlElementDescriptor>();
-      collectDescriptorsByCollection(psiType, declaration.getResolveScope(), descriptors, declaration.getProject());
+    if (getDeclaration() instanceof PsiField field) {
+      PsiType psiType = field.getType();
+      List<XmlElementDescriptor> descriptors = new ArrayList<>();
+      collectDescriptorsByCollection(psiType, field.getResolveScope(), descriptors, field.getProject());
       for (String name : FxmlConstants.FX_DEFAULT_ELEMENTS) {
         descriptors.add(new JavaFxDefaultPropertyElementDescriptor(name, null));
       }
@@ -74,26 +73,24 @@ public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
     return XmlElementDescriptor.EMPTY_ARRAY;
   }
 
+  @RequiredReadAction
   public static void collectDescriptorsByCollection(PsiType psiType,
                                                     GlobalSearchScope resolveScope,
-                                                    final List<XmlElementDescriptor> descriptors,
-                                                    final Project project) {
-    final PsiType collectionItemType = JavaGenericsUtil.getCollectionItemType(psiType, resolveScope);
+                                                    List<XmlElementDescriptor> descriptors,
+                                                    Project project) {
+    PsiType collectionItemType = JavaGenericsUtil.getCollectionItemType(psiType, resolveScope);
     if (collectionItemType != null) {
-      final PsiClass aClass = PsiUtil.resolveClassInType(collectionItemType);
+      PsiClass aClass = PsiUtil.resolveClassInType(collectionItemType);
       if (aClass != null) {
-        ClassInheritorsSearch.search(aClass).forEach(new Processor<PsiClass>() {
-          @Override
-          public boolean process(PsiClass aClass) {
-            descriptors.add(new JavaFxClassBackedElementDescriptor(aClass.getName(), aClass));
-            return true;
-          }
+        ClassInheritorsSearch.search(aClass).forEach(thisClass -> {
+          descriptors.add(new JavaFxClassBackedElementDescriptor(thisClass.getName(), thisClass));
+          return true;
         });
         descriptors.add(new JavaFxClassBackedElementDescriptor(aClass.getName(), aClass));
       }
     } else if (InheritanceUtil.isInheritor(psiType, JavaFxCommonClassNames.JAVAFX_BEANS_PROPERTY)) {
-      final PsiType propertyType = JavaFxPsiUtil.getPropertyType(psiType, project);
-      final PsiClass aClass = PsiUtil.resolveClassInType(propertyType);
+      PsiType propertyType = JavaFxPsiUtil.getPropertyType(psiType, project);
+      PsiClass aClass = PsiUtil.resolveClassInType(propertyType);
       if (aClass != null) {
         descriptors.add(new JavaFxClassBackedElementDescriptor(aClass.getName(), aClass));
       }
@@ -103,7 +100,7 @@ public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
   @Nullable
   @Override
   public XmlElementDescriptor getElementDescriptor(XmlTag childTag, XmlTag contextTag) {
-    final String name = childTag.getName();
+    String name = childTag.getName();
     if (FxmlConstants.FX_DEFAULT_ELEMENTS.contains(name)) {
       return new JavaFxDefaultPropertyElementDescriptor(name, childTag);
     }
@@ -117,10 +114,9 @@ public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
 
   @Nullable
   @Override
-  public XmlAttributeDescriptor getAttributeDescriptor(@NonNls String attributeName, @Nullable XmlTag context) {
-    final PsiElement element = getDeclaration();
-    if (element instanceof PsiField) {
-      final PsiType type = ((PsiField)element).getType();
+  public XmlAttributeDescriptor getAttributeDescriptor(String attributeName, @Nullable XmlTag context) {
+    if (getDeclaration() instanceof PsiField field) {
+      PsiType type = field.getType();
       if (InheritanceUtil.isInheritor(type, CommonClassNames.JAVA_UTIL_MAP)) {
         return new AnyXmlAttributeDescriptor(attributeName);
       }
@@ -159,7 +155,7 @@ public class JavaFxPropertyElementDescriptor implements XmlElementDescriptor {
   @Override
   public PsiElement getDeclaration() {
     if (myPsiClass == null) return null;
-    final PsiField field = myPsiClass.findFieldByName(myName, true);
+    PsiField field = myPsiClass.findFieldByName(myName, true);
     if (field != null) {
       return field;
     }

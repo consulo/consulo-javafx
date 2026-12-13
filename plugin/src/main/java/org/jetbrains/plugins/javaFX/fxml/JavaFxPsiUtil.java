@@ -21,12 +21,12 @@ import com.intellij.java.language.codeInsight.AnnotationUtil;
 import com.intellij.java.language.codeInsight.daemon.impl.analysis.JavaGenericsUtil;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.*;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
 import consulo.application.util.RecursionManager;
-import consulo.application.util.function.Computable;
-import consulo.application.util.function.Processor;
 import consulo.language.ast.ASTNode;
 import consulo.language.codeStyle.PostprocessReformattingAspect;
 import consulo.language.psi.*;
@@ -38,51 +38,56 @@ import consulo.project.Project;
 import consulo.util.dataholder.Key;
 import consulo.util.lang.Comparing;
 import consulo.util.lang.StringUtil;
-import consulo.util.lang.ref.Ref;
+import consulo.util.lang.ref.SimpleReference;
 import consulo.xml.descriptor.XmlElementDescriptor;
 import consulo.xml.language.XMLLanguage;
 import consulo.xml.language.XmlFileType;
 import consulo.xml.language.psi.*;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxClassBackedElementDescriptor;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxDefaultPropertyElementDescriptor;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxPropertyElementDescriptor;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import java.util.*;
+import java.util.function.Predicate;
 
 /**
- * User: anna
+ * @author anna
  */
 public class JavaFxPsiUtil {
 
   private static final Logger LOG = Logger.getInstance(JavaFxPsiUtil.class);
 
+  @RequiredReadAction
   public static XmlProcessingInstruction createSingleImportInstruction(String qualifiedName, Project project) {
-    final String importText = "<?import " + qualifiedName + "?>";
-    final PsiElement child =
+    String importText = "<?import " + qualifiedName + "?>";
+    PsiElement child =
       PsiFileFactory.getInstance(project).createFileFromText("a.fxml", XMLLanguage.INSTANCE, importText).getFirstChild();
     return PsiTreeUtil.findChildOfType(child, XmlProcessingInstruction.class);
   }
 
+  @RequiredReadAction
   public static List<String> parseImports(XmlFile file) {
     return parseInstructions(file, "import");
   }
 
+  @RequiredReadAction
   public static List<String> parseInjectedLanguages(XmlFile file) {
     return parseInstructions(file, "language");
   }
 
+  @RequiredReadAction
   private static List<String> parseInstructions(XmlFile file, String instructionName) {
-    List<String> definedImports = new ArrayList<String>();
+    List<String> definedImports = new ArrayList<>();
     XmlDocument document = file.getDocument();
     if (document != null) {
       XmlProlog prolog = document.getProlog();
 
-      final Collection<XmlProcessingInstruction>
-        instructions = new ArrayList<XmlProcessingInstruction>(PsiTreeUtil.findChildrenOfType(prolog, XmlProcessingInstruction.class));
-      for (final XmlProcessingInstruction instruction : instructions) {
-        final String instructionTarget = getInstructionTarget(instructionName, instruction);
+      Collection<XmlProcessingInstruction> instructions =
+        new ArrayList<>(PsiTreeUtil.findChildrenOfType(prolog, XmlProcessingInstruction.class));
+      for (XmlProcessingInstruction instruction : instructions) {
+        String instructionTarget = getInstructionTarget(instructionName, instruction);
         if (instructionTarget != null) {
           definedImports.add(instructionTarget);
         }
@@ -93,7 +98,7 @@ public class JavaFxPsiUtil {
 
   @Nullable
   public static String getInstructionTarget(String instructionName, XmlProcessingInstruction instruction) {
-    final ASTNode node = instruction.getNode();
+    ASTNode node = instruction.getNode();
     ASTNode xmlNameNode = node.findChildByType(XmlTokenType.XML_NAME);
     ASTNode importNode = node.findChildByType(XmlTokenType.XML_TAG_CHARACTERS);
     if (!(xmlNameNode == null || !instructionName.equals(xmlNameNode.getText()) || importNode == null)) {
@@ -102,8 +107,9 @@ public class JavaFxPsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static PsiClass findPsiClass(String name, XmlTag tag) {
-    final Project project = tag.getProject();
+    Project project = tag.getProject();
     if (!StringUtil.getShortName(name).equals(name)) {
       return JavaPsiFacade.getInstance(project).findClass(name, GlobalSearchScope.allScope(project));
     }
@@ -130,14 +136,13 @@ public class JavaFxPsiUtil {
     return psiClass;
   }
 
-  public static void insertImportWhenNeeded(XmlFile xmlFile,
-                                            String shortName,
-                                            String qualifiedName) {
+  @RequiredWriteAction
+  public static void insertImportWhenNeeded(XmlFile xmlFile, String shortName, String qualifiedName) {
     if (shortName != null && findPsiClass(shortName, xmlFile.getRootTag()) == null) {
-      final XmlDocument document = xmlFile.getDocument();
+      XmlDocument document = xmlFile.getDocument();
       if (document != null) {
-        final XmlProcessingInstruction processingInstruction = createSingleImportInstruction(qualifiedName, xmlFile.getProject());
-        final XmlProlog prolog = document.getProlog();
+        XmlProcessingInstruction processingInstruction = createSingleImportInstruction(qualifiedName, xmlFile.getProject());
+        XmlProlog prolog = document.getProlog();
         if (prolog != null) {
           prolog.add(processingInstruction);
         } else {
@@ -149,7 +154,7 @@ public class JavaFxPsiUtil {
   }
 
   public static PsiClass getPropertyClass(PsiElement field) {
-    final PsiClassType classType = getPropertyClassType(field);
+    PsiClassType classType = getPropertyClassType(field);
     return classType != null ? classType.resolve() : null;
   }
 
@@ -157,27 +162,23 @@ public class JavaFxPsiUtil {
     return getPropertyClassType(field, JavaFxCommonClassNames.JAVAFX_BEANS_PROPERTY_OBJECT_PROPERTY);
   }
 
-  public static PsiClassType getPropertyClassType(PsiElement field, final String superTypeFQN) {
-    if (field instanceof PsiMember) {
-      final PsiType type = PropertyUtil.getPropertyType((PsiMember)field);
-      if (type instanceof PsiClassType) {
-        final PsiClassType.ClassResolveResult resolveResult = ((PsiClassType)type).resolveGenerics();
-        final PsiClass attributeClass = resolveResult.getElement();
-        if (attributeClass != null) {
-          final PsiClass objectProperty = JavaPsiFacade.getInstance(attributeClass.getProject())
+  public static PsiClassType getPropertyClassType(PsiElement field, String superTypeFQN) {
+    if (field instanceof PsiMember member && PropertyUtil.getPropertyType(member) instanceof PsiClassType classType) {
+      PsiClassType.ClassResolveResult resolveResult = classType.resolveGenerics();
+      PsiClass attributeClass = resolveResult.getElement();
+      if (attributeClass != null) {
+        PsiClass objectProperty = JavaPsiFacade.getInstance(attributeClass.getProject())
             .findClass(superTypeFQN, attributeClass.getResolveScope());
-          if (objectProperty != null) {
-            final PsiSubstitutor superClassSubstitutor = TypeConversionUtil
+        if (objectProperty != null) {
+          PsiSubstitutor superClassSubstitutor = TypeConversionUtil
               .getClassSubstitutor(objectProperty, attributeClass, resolveResult.getSubstitutor());
-            if (superClassSubstitutor != null) {
-              final PsiType propertyType = superClassSubstitutor.substitute(objectProperty.getTypeParameters()[0]);
-              if (propertyType instanceof PsiClassType) {
-                return (PsiClassType)propertyType;
-              }
+          if (superClassSubstitutor != null) {
+            if (superClassSubstitutor.substitute(objectProperty.getTypeParameters()[0]) instanceof PsiClassType propClassType) {
+              return propClassType;
             }
-            else {
-              return (PsiClassType)type;
-            }
+          }
+          else {
+            return classType;
           }
         }
       }
@@ -185,10 +186,11 @@ public class JavaFxPsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static PsiMethod findPropertySetter(String attributeName, XmlTag context) {
-    final String packageName = StringUtil.getPackageName(attributeName);
+    String packageName = StringUtil.getPackageName(attributeName);
     if (context != null && !StringUtil.isEmptyOrSpaces(packageName)) {
-      final PsiClass classWithStaticProperty = findPsiClass(packageName, context);
+      PsiClass classWithStaticProperty = findPsiClass(packageName, context);
       if (classWithStaticProperty != null) {
         return findPropertySetter(attributeName, classWithStaticProperty);
       }
@@ -197,12 +199,9 @@ public class JavaFxPsiUtil {
   }
 
   public static PsiMethod findPropertySetter(String attributeName, PsiClass classWithStaticProperty) {
-    final String setterName = PropertyUtil.suggestSetterName(StringUtil.getShortName(attributeName));
-    final PsiMethod[] setters = classWithStaticProperty.findMethodsByName(setterName, true);
-    if (setters.length >= 1) {
-      return setters[0];
-    }
-    return null;
+    String setterName = PropertyUtil.suggestSetterName(StringUtil.getShortName(attributeName));
+    PsiMethod[] setters = classWithStaticProperty.findMethodsByName(setterName, true);
+    return setters.length >= 1 ? setters[0] : null;
   }
 
   public static PsiMethod findPropertyGetter(String attributeName, PsiClass classWithStaticProperty) {
@@ -213,46 +212,43 @@ public class JavaFxPsiUtil {
     return findPropertyGetter(attributeName, classWithStaticProperty, PsiType.BOOLEAN);
   }
 
-  private static PsiMethod findPropertyGetter(final String attributeName,
-                                              final PsiClass classWithStaticProperty,
-                                              final PsiType propertyType) {
-    final String getterName = PropertyUtil.suggestGetterName(StringUtil.getShortName(attributeName), propertyType);
-    final PsiMethod[] getters = classWithStaticProperty.findMethodsByName(getterName, true);
-    if (getters.length >= 1) {
-      return getters[0];
-    }
-    return null;
+  private static PsiMethod findPropertyGetter(String attributeName, PsiClass classWithStaticProperty, PsiType propertyType) {
+    String getterName = PropertyUtil.suggestGetterName(StringUtil.getShortName(attributeName), propertyType);
+    PsiMethod[] getters = classWithStaticProperty.findMethodsByName(getterName, true);
+    return getters.length >= 1 ? getters[0] : null;
   }
 
   private static final Key<CachedValue<PsiClass>> INJECTED_CONTROLLER = Key.create("javafx.injected.controller");
 
-  public static PsiClass getControllerClass(final PsiFile containingFile) {
-    if (containingFile instanceof XmlFile) {
-      final XmlTag rootTag = ((XmlFile)containingFile).getRootTag();
-      final Project project = containingFile.getProject();
+  public static PsiClass getControllerClass(PsiFile containingFile) {
+    if (containingFile instanceof XmlFile xmlFile) {
+      XmlTag rootTag = xmlFile.getRootTag();
+      Project project = containingFile.getProject();
       if (rootTag != null) {
         XmlAttribute attribute = rootTag.getAttribute(FxmlConstants.FX_CONTROLLER);
         if (attribute != null) {
-          final PsiClass controllerClass = findControllerClass(containingFile, project, attribute);
+          PsiClass controllerClass = findControllerClass(containingFile, project, attribute);
           if (controllerClass != null) {
             return controllerClass;
           }
         }
       }
-      final CachedValuesManager manager = CachedValuesManager.getManager(containingFile.getProject());
-      final PsiClass injectedControllerClass = RecursionManager.doPreventingRecursion(containingFile, true, new Computable<PsiClass>() {
-        @Override
-        public PsiClass compute() {
-          return manager.getCachedValue(containingFile, INJECTED_CONTROLLER,
-                                        new JavaFxControllerCachedValueProvider(containingFile.getProject(), containingFile), true);
-        }
-      });
+      CachedValuesManager manager = CachedValuesManager.getManager(containingFile.getProject());
+      PsiClass injectedControllerClass = RecursionManager.doPreventingRecursion(
+        containingFile,
+        true,
+        () -> manager.getCachedValue(containingFile,
+          INJECTED_CONTROLLER,
+          new JavaFxControllerCachedValueProvider(containingFile.getProject(), containingFile),
+          true
+        )
+      );
       if (injectedControllerClass != null) {
         return injectedControllerClass;
       }
 
       if (rootTag != null && FxmlConstants.FX_ROOT.equals(rootTag.getName())) {
-        final XmlAttribute rootTypeAttr = rootTag.getAttribute(FxmlConstants.TYPE);
+        XmlAttribute rootTypeAttr = rootTag.getAttribute(FxmlConstants.TYPE);
         if (rootTypeAttr != null) {
           return findControllerClass(containingFile, project, rootTypeAttr);
         }
@@ -262,68 +258,59 @@ public class JavaFxPsiUtil {
   }
 
   private static PsiClass findControllerClass(PsiFile containingFile, Project project, XmlAttribute attribute) {
-    final String attributeValue = attribute.getValue();
+    String attributeValue = attribute.getValue();
     if (!StringUtil.isEmptyOrSpaces(attributeValue)) {
-      final GlobalSearchScope customScope = GlobalSearchScope.projectScope(project).intersectWith(containingFile.getResolveScope());
+      GlobalSearchScope customScope = GlobalSearchScope.projectScope(project).intersectWith(containingFile.getResolveScope());
       return  JavaPsiFacade.getInstance(project).findClass(attributeValue, customScope);
     }
     return null;
   }
 
   public static boolean checkIfAttributeHandler(XmlAttribute attribute) {
-    final String attributeName = attribute.getName();
-    final XmlTag xmlTag = attribute.getParent();
-    final XmlElementDescriptor descriptor = xmlTag.getDescriptor();
+    String attributeName = attribute.getName();
+    XmlTag xmlTag = attribute.getParent();
+    XmlElementDescriptor descriptor = xmlTag.getDescriptor();
     if (descriptor == null) return false;
-    final PsiElement currentTagClass = descriptor.getDeclaration();
-    if (!(currentTagClass instanceof PsiClass)) return false;
-    final PsiField handlerField = ((PsiClass)currentTagClass).findFieldByName(attributeName, true);
+    if (!(descriptor.getDeclaration() instanceof PsiClass currentTagClass)) return false;
+    PsiField handlerField = currentTagClass.findFieldByName(attributeName, true);
     if (handlerField == null) {
       return false;
     }
-    final PsiClass objectPropertyClass = getPropertyClass(handlerField);
-    if (objectPropertyClass == null || !InheritanceUtil.isInheritor(objectPropertyClass, JavaFxCommonClassNames.JAVAFX_EVENT_EVENT_HANDLER)) {
-      return false;
-    }
-    return true;
+    PsiClass objectPropertyClass = getPropertyClass(handlerField);
+    return objectPropertyClass != null
+        && InheritanceUtil.isInheritor(objectPropertyClass, JavaFxCommonClassNames.JAVAFX_EVENT_EVENT_HANDLER);
   }
 
   @Nullable
   public static PsiClass getTagClass(XmlAttributeValue xmlAttributeValue) {
     if (xmlAttributeValue == null) return null;
-    final PsiElement xmlAttribute = xmlAttributeValue.getParent();
-    final XmlTag xmlTag = ((XmlAttribute)xmlAttribute).getParent();
-    if (xmlTag != null) {
-      return getTagClass(xmlTag);
-    }
-    return null;
+    PsiElement xmlAttribute = xmlAttributeValue.getParent();
+    XmlTag xmlTag = ((XmlAttribute)xmlAttribute).getParent();
+    return xmlTag != null ? getTagClass(xmlTag) : null;
   }
 
   public static PsiClass getTagClass(XmlTag xmlTag) {
-    final XmlElementDescriptor descriptor = xmlTag.getDescriptor();
-    if (descriptor != null) {
-      final PsiElement declaration = descriptor.getDeclaration();
-      if (declaration instanceof PsiClass) {
-        return (PsiClass)declaration;
-      }
+    XmlElementDescriptor descriptor = xmlTag.getDescriptor();
+    if (descriptor != null && descriptor.getDeclaration() instanceof PsiClass declarationClass) {
+      return declarationClass;
     }
     return null;
   }
 
   public static boolean isVisibleInFxml(PsiMember psiMember) {
-    return psiMember.hasModifierProperty(PsiModifier.PUBLIC) ||
+    return psiMember.isPublic() ||
            AnnotationUtil.isAnnotated(psiMember, JavaFxCommonClassNames.JAVAFX_FXML_ANNOTATION, false);
   }
 
-  public static PsiMethod findValueOfMethod(@Nonnull final PsiClass tagClass) {
-    final PsiMethod[] methods = tagClass.findMethodsByName(JavaFxCommonClassNames.VALUE_OF, false);
+  public static PsiMethod findValueOfMethod(@Nonnull PsiClass tagClass) {
+    PsiMethod[] methods = tagClass.findMethodsByName(JavaFxCommonClassNames.VALUE_OF, false);
     for (PsiMethod method : methods) {
-      if (method.hasModifierProperty(PsiModifier.STATIC)) {
-        final PsiParameter[] parameters = method.getParameterList().getParameters();
+      if (method.isStatic()) {
+        PsiParameter[] parameters = method.getParameterList().getParameters();
         if (parameters.length == 1) {
-          final PsiType type = parameters[0].getType();
+          PsiType type = parameters[0].getType();
           if (type.equalsToText(CommonClassNames.JAVA_LANG_STRING) || type.equalsToText(CommonClassNames.JAVA_LANG_OBJECT)) {
-            if (method.hasModifierProperty(PsiModifier.STATIC) && tagClass.equals(PsiUtil.resolveClassInType(method.getReturnType()))) {
+            if (tagClass.equals(PsiUtil.resolveClassInType(method.getReturnType()))) {
               return method;
             }
           }
@@ -334,27 +321,22 @@ public class JavaFxPsiUtil {
   }
 
   public static boolean isReadOnly(String attributeName, XmlTag tag) {
-    final XmlElementDescriptor descriptor = tag.getDescriptor();
-    if (descriptor != null) {
-      final PsiElement declaration = descriptor.getDeclaration();
-      if (declaration instanceof PsiClass) {
-        final PsiClass psiClass = (PsiClass)declaration;
-        final PsiField psiField = psiClass.findFieldByName(attributeName, true);
-        if (psiField != null) {
-          return isReadOnly(psiClass, psiField);
-        }
+    XmlElementDescriptor descriptor = tag.getDescriptor();
+    if (descriptor != null && descriptor.getDeclaration() instanceof PsiClass psiClass) {
+      PsiField psiField = psiClass.findFieldByName(attributeName, true);
+      if (psiField != null) {
+        return isReadOnly(psiClass, psiField);
       }
     }
     return false;
-
   }
 
   public static boolean isReadOnly(PsiClass psiClass, PsiField psiField) {
-    final String name = psiField.getName();
-    if (findPropertySetter(name, psiClass) == null &&
-        !InheritanceUtil.isInheritor(psiField.getType(), "javafx.collections.ObservableList")) {
+    String name = psiField.getName();
+    if (findPropertySetter(name, psiClass) == null
+      && !InheritanceUtil.isInheritor(psiField.getType(), "javafx.collections.ObservableList")) {
       //todo read only condition?
-      final PsiMethod[] constructors = psiClass.getConstructors();
+      PsiMethod[] constructors = psiClass.getConstructors();
       for (PsiMethod constructor : constructors) {
         for (PsiParameter parameter : constructor.getParameterList().getParameters()) {
           if (psiField.getType().equals(parameter.getType())) {
@@ -374,14 +356,14 @@ public class JavaFxPsiUtil {
   }
 
   @Nullable
-  public static PsiType getPropertyType(final PsiType type, final Project project) {
-    final PsiClassType.ClassResolveResult resolveResult = PsiUtil.resolveGenericsClassInType(type);
-    final PsiClass psiClass = resolveResult.getElement();
+  public static PsiType getPropertyType(PsiType type, Project project) {
+    PsiClassType.ClassResolveResult resolveResult = PsiUtil.resolveGenericsClassInType(type);
+    PsiClass psiClass = resolveResult.getElement();
     if (psiClass != null) {
-      final PsiClass propertyClass = JavaPsiFacade.getInstance(project).findClass(JavaFxCommonClassNames.JAVAFX_BEANS_PROPERTY,
-                                                                                  GlobalSearchScope.allScope(project));
+      PsiClass propertyClass = JavaPsiFacade.getInstance(project)
+        .findClass(JavaFxCommonClassNames.JAVAFX_BEANS_PROPERTY, GlobalSearchScope.allScope(project));
       if (propertyClass != null) {
-        final PsiSubstitutor substitutor =
+        PsiSubstitutor substitutor =
           TypeConversionUtil.getClassSubstitutor(propertyClass, psiClass, resolveResult.getSubstitutor());
         if (substitutor != null) {
           return substitutor.substitute(propertyClass.getTypeParameters()[0]);
@@ -391,13 +373,14 @@ public class JavaFxPsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static PsiType getDefaultPropertyExpectedType(PsiClass aClass) {
-    final PsiAnnotation annotation = AnnotationUtil.findAnnotationInHierarchy(aClass, Collections.singleton(JavaFxCommonClassNames.JAVAFX_BEANS_DEFAULT_PROPERTY));
+    PsiAnnotation annotation = AnnotationUtil.findAnnotationInHierarchy(aClass, Collections.singleton(JavaFxCommonClassNames.JAVAFX_BEANS_DEFAULT_PROPERTY));
     if (annotation != null) {
-      final PsiAnnotationMemberValue memberValue = annotation.findAttributeValue(null);
+      PsiAnnotationMemberValue memberValue = annotation.findAttributeValue(null);
       if (memberValue != null) {
-        final String propertyName = StringUtil.stripQuotesAroundValue(memberValue.getText());
-        final PsiMethod getter = findPropertyGetter(propertyName, aClass);
+        String propertyName = StringUtil.stripQuotesAroundValue(memberValue.getText());
+        PsiMethod getter = findPropertyGetter(propertyName, aClass);
         if (getter != null) {
           return getter.getReturnType();
         }
@@ -406,11 +389,12 @@ public class JavaFxPsiUtil {
     return null;
   }
 
+  @RequiredReadAction
   public static String getDefaultPropertyName(PsiClass aClass) {
-    final PsiAnnotation annotation = AnnotationUtil.findAnnotationInHierarchy(aClass,
-                                                                              Collections.singleton(JavaFxCommonClassNames.JAVAFX_BEANS_DEFAULT_PROPERTY));
+    PsiAnnotation annotation =
+      AnnotationUtil.findAnnotationInHierarchy(aClass, Collections.singleton(JavaFxCommonClassNames.JAVAFX_BEANS_DEFAULT_PROPERTY));
     if (annotation != null) {
-      final PsiAnnotationMemberValue memberValue = annotation.findAttributeValue(null);
+      PsiAnnotationMemberValue memberValue = annotation.findAttributeValue(null);
       if (memberValue != null) {
         return StringUtil.stripQuotesAroundValue(memberValue.getText());
       }
@@ -418,12 +402,12 @@ public class JavaFxPsiUtil {
     return null;
   }
 
-  public static String isAbleToInstantiate(final PsiClass psiClass) {
+  public static String isAbleToInstantiate(PsiClass psiClass) {
     if(psiClass.getConstructors().length > 0) {
       for (PsiMethod constr : psiClass.getConstructors()) {
         if (constr.getParameterList().getParametersCount() == 0) return null;
       }
-      final PsiMethod valueOf = findValueOfMethod(psiClass);
+      PsiMethod valueOf = findValueOfMethod(psiClass);
       if (valueOf == null) {
         if (!hasBuilder(psiClass)) return "Unable to instantiate";
       }
@@ -437,21 +421,15 @@ public class JavaFxPsiUtil {
       @Nullable
       @Override
       public Result<Boolean> compute() {
-        final PsiClass builderClass = JavaPsiFacade.getInstance(project).findClass(JavaFxCommonClassNames.JAVAFX_FXML_BUILDER,
-                                                                                   GlobalSearchScope.allScope(project));
+        PsiClass builderClass =
+            JavaPsiFacade.getInstance(project).findClass(JavaFxCommonClassNames.JAVAFX_FXML_BUILDER, GlobalSearchScope.allScope(project));
         if (builderClass != null) {
-          final PsiMethod[] buildMethods = builderClass.findMethodsByName("build", false);
+          PsiMethod[] buildMethods = builderClass.findMethodsByName("build", false);
           if (buildMethods.length == 1 && buildMethods[0].getParameterList().getParametersCount() == 0) {
-            if (ClassInheritorsSearch.search(builderClass).forEach(new Processor<PsiClass>() {
-              @Override
-              public boolean process(PsiClass aClass) {
-                PsiType returnType = null;
-                final PsiMethod method = MethodSignatureUtil.findMethodBySuperMethod(aClass, buildMethods[0], false);
-                if (method != null) {
-                  returnType = method.getReturnType();
-                }
-                return !Comparing.equal(psiClass, PsiUtil.resolveClassInClassTypeOnly(returnType));
-              }
+            if (ClassInheritorsSearch.search(builderClass).forEach(aClass -> {
+              PsiMethod method = MethodSignatureUtil.findMethodBySuperMethod(aClass, buildMethods[0], false);
+              PsiType returnType = method != null ? method.getReturnType() : null;
+              return !Objects.equals(psiClass, PsiUtil.resolveClassInClassTypeOnly(returnType));
             })) {
               return Result.create(false, PsiModificationTracker.MODIFICATION_COUNT);
             }
@@ -462,7 +440,8 @@ public class JavaFxPsiUtil {
     });
   }
 
-  public static String isClassAcceptable(@Nullable XmlTag parentTag, final PsiClass aClass) {
+  @RequiredReadAction
+  public static String isClassAcceptable(@Nullable XmlTag parentTag, PsiClass aClass) {
     if (parentTag == null) {
       return null;
     }
@@ -473,15 +452,13 @@ public class JavaFxPsiUtil {
       }
 
       if (descriptor instanceof JavaFxPropertyElementDescriptor) {
-        final PsiElement declaration = descriptor.getDeclaration();
-        if (declaration instanceof PsiField) {
-          return canCoerce(aClass, ((PsiField)declaration).getType());
+        if (descriptor.getDeclaration() instanceof PsiField field) {
+          return canCoerce(aClass, field.getType());
         }
       }
       else if (descriptor instanceof JavaFxClassBackedElementDescriptor) {
-        final PsiElement declaration = descriptor.getDeclaration();
-        if (declaration instanceof PsiClass) {
-          final PsiType type = getDefaultPropertyExpectedType((PsiClass)declaration);
+        if (descriptor.getDeclaration() instanceof PsiClass psiClass) {
+          PsiType type = getDefaultPropertyExpectedType(psiClass);
           if (type != null) {
             return canCoerce(aClass, type);
           }
@@ -497,9 +474,9 @@ public class JavaFxPsiUtil {
       collectionItemType = getPropertyType(type, aClass.getProject());
     }
     if (collectionItemType != null && PsiPrimitiveType.getUnboxedType(collectionItemType) == null) {
-      final PsiClass baseClass = PsiUtil.resolveClassInType(collectionItemType);
+      PsiClass baseClass = PsiUtil.resolveClassInType(collectionItemType);
       if (baseClass != null) {
-        final String qualifiedName = baseClass.getQualifiedName();
+        String qualifiedName = baseClass.getQualifiedName();
         if (qualifiedName != null && !Comparing.strEqual(qualifiedName, CommonClassNames.JAVA_LANG_STRING)) {
           if (!InheritanceUtil.isInheritor(aClass, qualifiedName)) {
              return unableToCoerceMessage(aClass, qualifiedName);
@@ -514,7 +491,7 @@ public class JavaFxPsiUtil {
     return "Unable to coerce " + HighlightUtil.formatClass(aClass)+ " to " + qualifiedName;
   }
 
-  public static boolean isOutOfHierarchy(final XmlAttributeValue element) {
+  public static boolean isOutOfHierarchy(XmlAttributeValue element) {
     XmlTag tag = PsiTreeUtil.getParentOfType(element, XmlTag.class);
     while (tag != null) {
       if (FxmlConstants.FX_DEFINE.equals(tag.getName())) {
@@ -545,12 +522,12 @@ public class JavaFxPsiUtil {
           if (!InheritanceUtil.isInheritor(fieldType, JavaFxCommonClassNames.JAVAFX_BEANS_VALUE_OBSERVABLE_VALUE)) {
             return Result.create(fieldType, PsiModificationTracker.MODIFICATION_COUNT);
           }
-          final PsiClass aClass = JavaPsiFacade.getInstance(project)
+          PsiClass aClass = JavaPsiFacade.getInstance(project)
             .findClass(JavaFxCommonClassNames.JAVAFX_BEANS_VALUE_OBSERVABLE_VALUE, GlobalSearchScope.allScope(project));
           LOG.assertTrue(aClass != null);
-          final PsiSubstitutor substitutor =
+          PsiSubstitutor substitutor =
             TypeConversionUtil.getSuperClassSubstitutor(aClass, fieldClass, resolveResult.getSubstitutor());
-          final PsiMethod[] values = aClass.findMethodsByName("getValue", false);
+          PsiMethod[] values = aClass.findMethodsByName("getValue", false);
           substitute = substitutor.substitute(values[0].getReturnType());
         }
 
@@ -572,66 +549,60 @@ public class JavaFxPsiUtil {
     @Nullable
     @Override
     public Result<PsiClass> compute() {
-      final Ref<PsiClass> injectedController = new Ref<PsiClass>();
-      final consulo.util.lang.ref.Ref<PsiFile> dep = new Ref<PsiFile>();
-      final PsiClass fxmlLoader =
+      SimpleReference<PsiClass> injectedController = new SimpleReference<>();
+      SimpleReference<PsiFile> dep = new SimpleReference<>();
+      PsiClass fxmlLoader =
         JavaPsiFacade.getInstance(myProject).findClass(JavaFxCommonClassNames.JAVAFX_FXML_FXMLLOADER, GlobalSearchScope.allScope(myProject));
       if (fxmlLoader != null) {
-        final PsiMethod[] injectControllerMethods = fxmlLoader.findMethodsByName("setController", false);
+        PsiMethod[] injectControllerMethods = fxmlLoader.findMethodsByName("setController", false);
         if (injectControllerMethods.length == 1) {
-          final JavaFxRetrieveControllerProcessor processor = new JavaFxRetrieveControllerProcessor() {
+          JavaFxRetrieveControllerProcessor processor = new JavaFxRetrieveControllerProcessor() {
             @Override
             protected boolean isResolveToSetter(PsiMethodCallExpression methodCallExpression) {
               return methodCallExpression.resolveMethod() == injectControllerMethods[0];
             }
           };
-          final GlobalSearchScope globalSearchScope = GlobalSearchScope
-                      .notScope(GlobalSearchScope.getScopeRestrictedByFileTypes(myContainingFile.getResolveScope(), XmlFileType.INSTANCE));
-          ReferencesSearch.search(myContainingFile, globalSearchScope).forEach(new Processor<PsiReference>() {
-            @Override
-            public boolean process(PsiReference reference) {
-              final PsiElement element = reference.getElement();
-              if (element instanceof PsiLiteralExpression) {
-                final PsiNewExpression expression = PsiTreeUtil.getParentOfType(element, PsiNewExpression.class);
-                if (expression != null) {
-                  final PsiType type = expression.getType();
-                  if (type != null && type.equalsToText(JavaFxCommonClassNames.JAVAFX_FXML_FXMLLOADER)) {
-                    final PsiElement parent = expression.getParent();
-                    if (parent instanceof PsiLocalVariable) {
-                      ReferencesSearch.search(parent).forEach(processor);
-                      final PsiClass controller = processor.getInjectedController();
-                      if (controller != null) {
-                        injectedController.set(controller);
-                        dep.set(processor.getContainingFile());
-                        return false;
-                      }
-                    }
+          GlobalSearchScope globalSearchScope = GlobalSearchScope
+            .notScope(GlobalSearchScope.getScopeRestrictedByFileTypes(myContainingFile.getResolveScope(), XmlFileType.INSTANCE));
+          ReferencesSearch.search(myContainingFile, globalSearchScope).forEach(reference -> {
+            if (reference.getElement() instanceof PsiLiteralExpression literal) {
+              PsiNewExpression expression = PsiTreeUtil.getParentOfType(literal, PsiNewExpression.class);
+              if (expression != null) {
+                PsiType type = expression.getType();
+                if (type != null && type.equalsToText(JavaFxCommonClassNames.JAVAFX_FXML_FXMLLOADER)
+                  && expression.getParent() instanceof PsiLocalVariable localVar) {
+                  ReferencesSearch.search(localVar).forEach(processor);
+                  PsiClass controller = processor.getInjectedController();
+                  if (controller != null) {
+                    injectedController.set(controller);
+                    dep.set(processor.getContainingFile());
+                    return false;
                   }
                 }
               }
-              return true;
             }
+            return true;
           });
         }
       }
-      return new Result<PsiClass>(injectedController.get(), dep.get() != null ? dep.get() : PsiModificationTracker.MODIFICATION_COUNT);
+      return new Result<>(injectedController.get(), dep.get() != null ? dep.get() : PsiModificationTracker.MODIFICATION_COUNT);
     }
 
-    private static abstract class JavaFxRetrieveControllerProcessor implements Processor<PsiReference> {
-      private final Ref<PsiClass> myInjectedController = new consulo.util.lang.ref.Ref<PsiClass>();
-      private final Ref<PsiFile> myContainingFile = new Ref<PsiFile>();
+    private static abstract class JavaFxRetrieveControllerProcessor implements Predicate<PsiReference> {
+      private final SimpleReference<PsiClass> myInjectedController = new SimpleReference<>();
+      private final SimpleReference<PsiFile> myContainingFile = new SimpleReference<>();
 
       protected abstract boolean isResolveToSetter(PsiMethodCallExpression methodCallExpression);
 
       @Override
-      public boolean process(PsiReference reference) {
-        final PsiElement element = reference.getElement();
-        if (element instanceof PsiReferenceExpression) {
-          final PsiMethodCallExpression methodCallExpression = PsiTreeUtil.getParentOfType(element, PsiMethodCallExpression.class);
+      @RequiredReadAction
+      public boolean test(PsiReference reference) {
+        if (reference.getElement() instanceof PsiReferenceExpression ref) {
+          PsiMethodCallExpression methodCallExpression = PsiTreeUtil.getParentOfType(ref, PsiMethodCallExpression.class);
           if (methodCallExpression != null && isResolveToSetter(methodCallExpression)) {
-            final PsiExpression[] expressions = methodCallExpression.getArgumentList().getExpressions();
+            PsiExpression[] expressions = methodCallExpression.getArgumentList().getExpressions();
             if (expressions.length > 0) {
-              final PsiClass psiClass = PsiUtil.resolveClassInType(expressions[0].getType());
+              PsiClass psiClass = PsiUtil.resolveClassInType(expressions[0].getType());
               if (psiClass != null) {
                 myInjectedController.set(psiClass);
                 myContainingFile.set(methodCallExpression.getContainingFile());
