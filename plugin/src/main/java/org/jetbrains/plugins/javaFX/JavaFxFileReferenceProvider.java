@@ -1,20 +1,21 @@
 package org.jetbrains.plugins.javaFX;
 
 import com.intellij.java.language.psi.PsiLiteralExpression;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.language.psi.*;
 import consulo.language.psi.path.FileReferenceSet;
 import consulo.language.util.ProcessingContext;
-import consulo.util.lang.function.Condition;
 import consulo.virtualFileSystem.VirtualFile;
 import consulo.virtualFileSystem.VirtualFileSystem;
-
 import jakarta.annotation.Nonnull;
+
 import java.util.Collection;
 import java.util.Collections;
+import java.util.function.Predicate;
 
 /**
- * User: anna
- * Date: 4/3/13
+ * @author anna
+ * @since 2013-04-03
  */
 public class JavaFxFileReferenceProvider extends PsiReferenceProvider {
 
@@ -26,24 +27,24 @@ public class JavaFxFileReferenceProvider extends PsiReferenceProvider {
 
   @Nonnull
   @Override
-  public PsiReference[] getReferencesByElement(@Nonnull final PsiElement element, @Nonnull ProcessingContext context) {
-    final Object value = ((PsiLiteralExpression)element).getValue();
-    if (!(value instanceof String)) return PsiReference.EMPTY_ARRAY;
-    return getReferences(element, preprocessValue((String)value), myAcceptedExtension);
+  public PsiReference[] getReferencesByElement(@Nonnull PsiElement element, @Nonnull ProcessingContext context) {
+    if (!(((PsiLiteralExpression)element).getValue() instanceof String value)) return PsiReference.EMPTY_ARRAY;
+    return getReferences(element, preprocessValue(value), myAcceptedExtension);
   }
 
   protected String preprocessValue(String value) {
     return value;
   }
 
-  public static PsiReference[] getReferences(final PsiElement element, String value, final String acceptedExtension) {
+  public static PsiReference[] getReferences(PsiElement element, String value, String acceptedExtension) {
     final PsiDirectory directory = element.getContainingFile().getOriginalFile().getParent();
     if (directory == null) return PsiReference.EMPTY_ARRAY;
-    final boolean startsWithSlash = value.startsWith("/");
-    final VirtualFileSystem fs = directory.getVirtualFile().getFileSystem();
-    final FileReferenceSet fileReferenceSet = new FileReferenceSet(value, element, 1, null, fs.isCaseSensitive()) {
+    boolean startsWithSlash = value.startsWith("/");
+    VirtualFileSystem fs = directory.getVirtualFile().getFileSystem();
+    FileReferenceSet fileReferenceSet = new FileReferenceSet(value, element, 1, null, fs.isCaseSensitive()) {
       @Nonnull
       @Override
+      @RequiredReadAction
       public Collection<PsiFileSystemItem> getDefaultContexts() {
         if (startsWithSlash || !directory.isValid()) {
           return super.getDefaultContexts();
@@ -52,10 +53,10 @@ public class JavaFxFileReferenceProvider extends PsiReferenceProvider {
       }
 
       @Override
-      public Condition<PsiFileSystemItem> getReferenceCompletionFilter() {
+      public Predicate<PsiFileSystemItem> getReferenceCompletionFilter() {
         return item -> {
           if (item instanceof PsiDirectory) return true;
-          final VirtualFile virtualFile = PsiUtilCore.getVirtualFile(item);
+          VirtualFile virtualFile = PsiUtilCore.getVirtualFile(item);
           return virtualFile != null && acceptedExtension.equals(virtualFile.getExtension());
         };
       }
