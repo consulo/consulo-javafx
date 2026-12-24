@@ -17,15 +17,19 @@ package org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions;
 
 import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
+import consulo.language.editor.inspection.FileModifier;
 import consulo.language.editor.intention.PsiElementBaseIntentionAction;
 import consulo.language.editor.intention.SyntheticIntentionAction;
 import consulo.language.psi.PsiElement;
+import consulo.language.psi.PsiFile;
+import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.xml.language.psi.XmlElementFactory;
 import consulo.xml.language.psi.XmlTag;
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
 
 /**
@@ -60,5 +64,11 @@ public class JavaFxWrapWithDefineIntention extends PsiElementBaseIntentionAction
     @Override
     public boolean startInWriteAction() {
         return true;
+    }
+
+    @Nullable
+    @Override
+    public FileModifier getFileModifierForPreview(@Nonnull PsiFile target) {
+        return new JavaFxWrapWithDefineIntention(PsiTreeUtil.findSameElementInCopy(myTag, target), myId);
     }
 }

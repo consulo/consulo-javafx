@@ -30,6 +30,7 @@ import consulo.language.editor.inspection.LocalInspectionToolSession;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemsHolder;
+import consulo.language.editor.intention.preview.IntentionPreviewInfo;
 import consulo.language.editor.refactoring.NamesValidator;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiElementVisitor;
@@ -139,6 +140,12 @@ public class JavaFxUnresolvedFxIdReferenceInspection extends JavaFXInspectionBas
         @Override
         public LocalizeValue getName() {
             return JavaQuickFixLocalize.createFieldFromUsageText(myCanonicalName);
+        }
+
+        @Override
+        @Nonnull
+        public IntentionPreviewInfo generatePreview(@Nonnull Project project, @Nonnull ProblemDescriptor previewDescriptor) {
+            return IntentionPreviewInfo.EMPTY;
         }
 
         @Override

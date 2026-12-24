@@ -18,13 +18,10 @@ package org.jetbrains.plugins.javaFX.fxml.codeInsight.inspections;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
 import consulo.javaFX.editor.inspection.JavaFXInspectionBase;
-import consulo.language.editor.FileModificationService;
-import consulo.language.editor.WriteCommandAction;
 import consulo.language.editor.inspection.LocalQuickFix;
 import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.editor.inspection.ProblemHighlightType;
 import consulo.language.editor.inspection.scheme.InspectionManager;
-import consulo.language.editor.refactoring.ImportOptimizer;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
@@ -131,17 +128,7 @@ public class JavaFxUnusedImportsInspection extends JavaFXInspectionBase {
             if (file == null || !JavaFxFileTypeFactory.isFxml(file)) {
                 return;
             }
-            if (!FileModificationService.getInstance().prepareFileForWrite(file)) {
-                return;
-            }
-            ImportOptimizer optimizer = new JavaFxImportsOptimizer();
-            final Runnable runnable = optimizer.processFile(file);
-            new WriteCommandAction.Simple(project, getName().get(), file) {
-                @Override
-                protected void run() throws Throwable {
-                    runnable.run();
-                }
-            }.execute();
+            new JavaFxImportsOptimizer().processFile(file).run();
         }
     }
 }
