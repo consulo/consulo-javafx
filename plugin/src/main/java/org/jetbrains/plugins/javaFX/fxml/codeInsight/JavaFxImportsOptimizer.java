@@ -15,13 +15,14 @@
  */
 package org.jetbrains.plugins.javaFX.fxml.codeInsight;
 
-import com.intellij.java.impl.psi.codeStyle.JavaCodeStyleSettings;
+import com.intellij.java.impl.psi.codeStyle.JavaCodeStyle;
 import com.intellij.java.impl.psi.impl.source.codeStyle.ImportHelper;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiMember;
 import consulo.annotation.component.ExtensionImpl;
 import consulo.language.Language;
 import consulo.language.ast.ASTNode;
+import consulo.language.codeStyle.property.CodeStyleValues;
 import consulo.language.editor.refactoring.ImportOptimizer;
 import consulo.language.file.inject.VirtualFileWindow;
 import consulo.language.psi.PsiElement;
@@ -72,7 +73,7 @@ public class JavaFxImportsOptimizer implements ImportOptimizer {
     final List<Pair<String, Boolean>> names = new ArrayList<>();
     collectNamesToImport(names, (XmlFile)file);
     Collections.sort(names, (o1, o2) -> StringUtil.compare(o1.first, o2.first, true));
-    final JavaCodeStyleSettings settings = JavaCodeStyleSettings.getInstance(file);
+    final CodeStyleValues settings = JavaCodeStyle.of(file);
     final List<Pair<String, Boolean>> sortedNames = ImportHelper.sortItemsAccordingToSettings(names, settings);
     final Map<String, Boolean> onDemand = new HashMap<>();
     ImportHelper.collectOnDemandImports(sortedNames, settings, onDemand, new HashMap<>());
