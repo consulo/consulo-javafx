@@ -19,13 +19,12 @@ import consulo.codeEditor.Editor;
 import consulo.codeEditor.EditorPopupHelper;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.WriteCommandAction;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFileFactory;
 import consulo.language.psi.PsiParserFacade;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.module.content.layer.OrderEnumerator;
@@ -39,26 +38,32 @@ import consulo.xml.language.psi.XmlDocument;
 import consulo.xml.language.psi.XmlFile;
 import consulo.xml.language.psi.XmlProcessingInstruction;
 import consulo.xml.language.psi.XmlProlog;
-import jakarta.annotation.Nonnull;
 
-import javax.script.ScriptEngine;
-import javax.script.ScriptEngineFactory;
-import javax.script.ScriptEngineManager;
 import java.io.File;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.*;
+import javax.script.ScriptEngine;
+import javax.script.ScriptEngineFactory;
+import javax.script.ScriptEngineManager;
 
 /**
  * @author anna
  * @since 2013-04-08
  */
-public class JavaFxInjectPageLanguageIntention extends PsiElementBaseIntentionAction implements SyntheticIntentionAction {
+public class JavaFxInjectPageLanguageIntention implements LocalQuickFix {
+    private LocalizeValue myText = LocalizeValue.empty();
+
+    @Override
+    public LocalizeValue getName() {
+        return myText;
+    }
+
     public static final Logger LOG = Logger.getInstance(JavaFxInjectPageLanguageIntention.class);
 
     public JavaFxInjectPageLanguageIntention() {
-        setText(LocalizeValue.localizeTODO("Specify page language"));
+        myText = LocalizeValue.localizeTODO("Specify page language");
     }
 
     private static Set<String> getAvailableLanguages(Project project) {
@@ -92,7 +97,9 @@ public class JavaFxInjectPageLanguageIntention extends PsiElementBaseIntentionAc
     }
 
     @Override
-    public void invoke(@Nonnull final Project project, Editor editor, @Nonnull PsiElement element) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        Editor editor = descriptor.getEditor();
+        PsiElement element = descriptor.getFile().findElementAt(descriptor.getOffset());
         if (!FileModificationService.getInstance().preparePsiElementsForWrite(element)) {
             return;
         }
@@ -112,7 +119,7 @@ public class JavaFxInjectPageLanguageIntention extends PsiElementBaseIntentionAc
     }
 
     private void registerPageLanguage(final Project project, final XmlFile containingFile, final String languageName) {
-        new WriteCommandAction.Simple(project, getText().get()) {
+        new WriteCommandAction.Simple(project, getName().get()) {
             @Override
             protected void run() {
                 final PsiFileFactory factory = PsiFileFactory.getInstance(project);
@@ -139,7 +146,8 @@ public class JavaFxInjectPageLanguageIntention extends PsiElementBaseIntentionAc
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiElement element = descriptor.getFile().findElementAt(descriptor.getOffset());
         return element.isValid();
     }
 

@@ -15,15 +15,13 @@
  */
 package org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions;
 
-import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.inspection.FileModifier;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
 import consulo.language.psi.util.PsiTreeUtil;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.xml.language.psi.XmlElementFactory;
@@ -36,23 +34,32 @@ import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
  * @author anna
  * @since 2013-04-01
  */
-public class JavaFxWrapWithDefineIntention extends PsiElementBaseIntentionAction implements SyntheticIntentionAction {
+public class JavaFxWrapWithDefineIntention implements LocalQuickFix {
+    private LocalizeValue myText = LocalizeValue.empty();
+
+    @Override
+    public LocalizeValue getName() {
+        return myText;
+    }
+
     private final XmlTag myTag;
     private final String myId;
 
     public JavaFxWrapWithDefineIntention(@Nonnull XmlTag tag, @Nonnull String id) {
         myTag = tag;
         myId = id;
-        setText(LocalizeValue.localizeTODO("Wrap \"" + myId + "\" with fx:define"));
+        myText = LocalizeValue.localizeTODO("Wrap \"" + myId + "\" with fx:define");
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
+        PsiElement element = descriptor.getFile().findElementAt(descriptor.getOffset());
         return myTag.isValid();
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        PsiElement element = descriptor.getFile().findElementAt(descriptor.getOffset());
         if (!FileModificationService.getInstance().preparePsiElementsForWrite(element)) {
             return;
         }

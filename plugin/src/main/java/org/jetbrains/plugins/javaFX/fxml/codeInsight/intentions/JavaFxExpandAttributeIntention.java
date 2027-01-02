@@ -18,41 +18,77 @@ package org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions;
 import com.intellij.java.language.codeInsight.daemon.impl.analysis.JavaGenericsUtil;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.util.PsiUtil;
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.codeEditor.Editor;
+import consulo.language.Language;
 import consulo.language.editor.FileModificationService;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
+import consulo.language.editor.intention.ElementIntentionTool;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.psi.PsiElement;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
 import consulo.util.lang.StringUtil;
 import consulo.xml.descriptor.XmlAttributeDescriptor;
+import consulo.xml.language.XMLLanguage;
+import consulo.xml.language.XmlFileType;
 import consulo.xml.language.psi.*;
-import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
 import org.jetbrains.plugins.javaFX.fxml.JavaFxPsiUtil;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxDefaultAttributeDescriptor;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxPropertyAttributeDescriptor;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxStaticPropertyAttributeDescriptor;
+import org.jetbrains.plugins.javaFX.localize.JavaFXLocalize;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * @author anna
  * @since 2013-02-22
  */
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "javafx.expand.attribute.to.tag", categories = {"XML", "JavaFX"}, fileExtensions = "fxml")
-public class JavaFxExpandAttributeIntention extends PsiElementBaseIntentionAction {
+public class JavaFxExpandAttributeIntention extends ElementIntentionTool {
     private static final Logger LOG = Logger.getInstance(JavaFxExpandAttributeIntention.class);
 
-    public JavaFxExpandAttributeIntention() {
-        setText(LocalizeValue.localizeTODO("Expand attribute to tag"));
+    @Override
+    public String getId() {
+        return "javafx.expand.attribute.to.tag";
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) throws IncorrectOperationException {
+    public Language getLanguage() {
+        return XMLLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{JavaFXLocalize.intentionGroupJavafx()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return JavaFXLocalize.intentionJavaFxExpandAttributeDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            XmlFileType.INSTANCE,
+            JavaFXLocalize.intentionJavaFxExpandAttributeBefore(),
+            JavaFXLocalize.intentionJavaFxExpandAttributeAfter()
+        ));
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return LocalizeValue.localizeTODO("Expand attribute to tag");
+    }
+
+    @Override
+    protected void applyFix(IntentionContext context, PsiElement element) {
+        Project project = context.project();
         if (!FileModificationService.getInstance().preparePsiElementsForWrite(element)) {
             return;
         }
@@ -78,7 +114,8 @@ public class JavaFxExpandAttributeIntention extends PsiElementBaseIntentionActio
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) {
+    @RequiredReadAction
+    protected @Nullable LocalizeValue getFixName(IntentionContext context, PsiElement element) {
         if (element instanceof XmlToken && ((XmlToken) element).getTokenType() == XmlTokenType.XML_NAME) {
             final PsiElement parent = element.getParent();
             if (parent instanceof XmlAttribute) {
@@ -100,12 +137,11 @@ public class JavaFxExpandAttributeIntention extends PsiElementBaseIntentionActio
                     );
                     if ((tagClass != null && JavaFxPsiUtil.isAbleToInstantiate(tagClass) == null)
                         || descriptor instanceof JavaFxStaticPropertyAttributeDescriptor) {
-                        setText(LocalizeValue.localizeTODO("Expand '" + ((XmlAttribute) parent).getName() + "' to tag"));
-                        return true;
+                        return LocalizeValue.localizeTODO("Expand '" + ((XmlAttribute) parent).getName() + "' to tag");
                     }
                 }
             }
         }
-        return false;
+        return null;
     }
 }

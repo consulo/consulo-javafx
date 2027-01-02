@@ -22,7 +22,6 @@ import consulo.application.AllIcons;
 import consulo.codeEditor.Editor;
 import consulo.codeEditor.markup.GutterIconRenderer;
 import consulo.language.ast.ASTNode;
-import consulo.language.editor.CommonDataKeys;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationHolder;
 import consulo.language.editor.annotation.Annotator;
@@ -43,6 +42,7 @@ import consulo.util.lang.StringUtil;
 import consulo.xml.codeInsight.intentions.XmlChooseColorIntentionAction;
 import consulo.xml.language.psi.*;
 import consulo.xml.util.ColorSampleLookupValue;
+import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
 import org.jetbrains.plugins.javaFX.fxml.JavaFxCommonClassNames;
 import org.jetbrains.plugins.javaFX.fxml.JavaFxFileTypeFactory;
@@ -51,7 +51,6 @@ import org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions.JavaFxInjectPage
 import org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions.JavaFxWrapWithDefineIntention;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxDefaultPropertyElementDescriptor;
 
-import jakarta.annotation.Nonnull;
 import java.util.List;
 
 /**
@@ -73,7 +72,12 @@ public class JavaFxAnnotator implements Annotator {
               final Annotation annotation = holder.createErrorAnnotation(element,
                                                                          symbolPresentation + (resolve instanceof PsiClass ? " should be public" : " should be public or annotated with @FXML"));
               if (!(resolve instanceof PsiClass)) {
-                annotation.registerUniversalFix(new AddAnnotationFix(JavaFxCommonClassNames.JAVAFX_FXML_ANNOTATION, (PsiMember)resolve, ArrayUtil.EMPTY_STRING_ARRAY), null, null);
+                annotation.registerUniversalFix(
+                  new AddAnnotationFix(JavaFxCommonClassNames.JAVAFX_FXML_ANNOTATION, (PsiMember)resolve, ArrayUtil.EMPTY_STRING_ARRAY),
+                  null,
+                  null,
+                  null
+                );
               }
             }
           }

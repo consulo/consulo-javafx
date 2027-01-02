@@ -76,3 +76,5 @@ certificates.signed.by.key.radio:
     text: Signed by &key
 certificates.storepass.label:
     text: 'Store&pass:'
+intention.group.javafx:
+    text: JavaFX

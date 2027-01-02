@@ -15,35 +15,71 @@
  */
 package org.jetbrains.plugins.javaFX.fxml.codeInsight.intentions;
 
+import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.codeEditor.Editor;
+import consulo.language.Language;
 import consulo.language.editor.FileModificationService;
-import consulo.language.editor.intention.IntentionMetaData;
-import consulo.language.editor.intention.PsiElementBaseIntentionAction;
+import consulo.language.editor.intention.ElementIntentionTool;
+import consulo.language.editor.intention.IntentionContext;
+import consulo.language.editor.intention.IntentionExample;
 import consulo.language.psi.PsiElement;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.util.lang.StringUtil;
+import consulo.xml.language.XMLLanguage;
+import consulo.xml.language.XmlFileType;
 import consulo.xml.language.psi.*;
-import jakarta.annotation.Nonnull;
 import org.jetbrains.plugins.javaFX.fxml.FxmlConstants;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxClassBackedElementDescriptor;
 import org.jetbrains.plugins.javaFX.fxml.descriptors.JavaFxPropertyElementDescriptor;
+import org.jetbrains.plugins.javaFX.localize.JavaFXLocalize;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * @author anna
  * @since 2013-02-22
  */
 @ExtensionImpl
-@IntentionMetaData(ignoreId = "javafx.collapse.sub.tag.to.attribute", categories = {"XML", "JavaFX"}, fileExtensions = "fxml")
-public class JavaFxCollapseSubTagToAttributeIntention extends PsiElementBaseIntentionAction {
-    public JavaFxCollapseSubTagToAttributeIntention() {
-        setText(LocalizeValue.localizeTODO("Collapse tag to attribute"));
+public class JavaFxCollapseSubTagToAttributeIntention extends ElementIntentionTool {
+    @Override
+    public String getId() {
+        return "javafx.collapse.sub.tag.to.attribute";
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) throws IncorrectOperationException {
+    public Language getLanguage() {
+        return XMLLanguage.INSTANCE;
+    }
+
+    @Override
+    public LocalizeValue[] getGroupPath() {
+        return new LocalizeValue[]{JavaFXLocalize.intentionGroupJavafx()};
+    }
+
+    @Override
+    public LocalizeValue getDescription() {
+        return JavaFXLocalize.intentionJavaFxCollapseSubTagToAttributeDescription();
+    }
+
+    @Override
+    public List<IntentionExample> getExamples() {
+        return List.of(new IntentionExample(
+            XmlFileType.INSTANCE,
+            JavaFXLocalize.intentionJavaFxCollapseSubTagToAttributeBefore(),
+            JavaFXLocalize.intentionJavaFxCollapseSubTagToAttributeAfter()
+        ));
+    }
+
+    @Override
+    public LocalizeValue getName() {
+        return LocalizeValue.localizeTODO("Collapse tag to attribute");
+    }
+
+    @Override
+    protected void applyFix(IntentionContext context, PsiElement element) {
+        Project project = context.project();
         if (!FileModificationService.getInstance().preparePsiElementsForWrite(element)) {
             return;
         }
@@ -68,12 +104,13 @@ public class JavaFxCollapseSubTagToAttributeIntention extends PsiElementBaseInte
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, @Nonnull PsiElement element) {
+    @RequiredReadAction
+    protected @Nullable LocalizeValue getFixName(IntentionContext context, PsiElement element) {
         if (element instanceof XmlToken && ((XmlToken) element).getTokenType() == XmlTokenType.XML_NAME && element.getParent() instanceof XmlTag) {
             final XmlTag tag = (XmlTag) element.getParent();
             for (XmlTag xmlTag : tag.getSubTags()) {
                 if (xmlTag.getAttribute(FxmlConstants.FX_VALUE) == null) {
-                    return false;
+                    return null;
                 }
             }
             final XmlTag parentTag = tag.getParentTag();
@@ -81,10 +118,9 @@ public class JavaFxCollapseSubTagToAttributeIntention extends PsiElementBaseInte
                 tag.getDescriptor() instanceof JavaFxPropertyElementDescriptor &&
                 parentTag.getDescriptor() instanceof JavaFxClassBackedElementDescriptor) {
 
-                setText(LocalizeValue.localizeTODO("Collapse tag '" + tag.getName() + "' to attribute"));
-                return true;
+                return LocalizeValue.localizeTODO("Collapse tag '" + tag.getName() + "' to attribute");
             }
         }
-        return false;
+        return null;
     }
 }
